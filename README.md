@@ -20,7 +20,23 @@ pi install ../../pi-plugins/pi-undo   # 本机
 - 执行中：先 `abort()` 再 `await waitForIdle()`，然后撤刚发的那条
 - 队列里有待发文本（steer/followUp）：提示按官方 `alt+up` 取回，不动会话树
 - 每次成功撤销追加一条 `pi-undo-pin` 哨兵（`customType`，不进 LLM 上下文、不渲染），把分支终点钉进磁盘，否则 resume 会按文件末条重建 leaf 导致被撤消息复活
-- 首条消息本身是 leaf 且没有 parent：`resetLeaf()` 回到空分支，此时只保证磁盘正确，进程内视图需重启/`/new` 才刷新
+- 首条消息本身是 leaf 且没有 parent：`resetLeaf()` 回到空分支，此时只保证磁盘正确，进程内视图需重启/`/new` 才刷新（这条是 **best-effort / 契约外**，见下节）
+
+## 硬撤销是 best-effort（`resetLeaf()` 在扩展契约之外）
+
+只有「栈底那条 user 消息」那一级撤销需要把 leaf 清空，走的是 `ctx.sessionManager.resetLeaf()`。
+这条路**不是扩展契约的一部分**：`ctx.sessionManager` 在扩展里的类型是 `ReadonlySessionManager`
+（`dist/core/extensions/types.d.ts` 的 Pick 里**没有** `resetLeaf`，它只存在于完整的 `SessionManager` 上），
+所以这是**契约外能力，只按 best-effort 维护**：
+
+| 宿主动作 | 本插件行为 |
+|---|---|
+| `resetLeaf` 存在（当前 1.x 实测） | 清空 leaf + 落哨兵，磁盘口径正确；进程内视图需重启/`/new` 才刷新 |
+| `resetLeaf` 不存在 / 被收紧 | 守卫 `typeof === "function"` 生效，`notify("Hard undo unavailable here")` 后**直接返回**，不改会话树 |
+
+影响面：只有「撤到空分支」这一级会降级；其余撤销（`navigateTree` + 哨兵 + 草稿守卫）都在
+扩展契约内，不受影响。降级时给的是可诊断提示而不是静默无操作 —— 你看到 `Hard undo unavailable here`
+就是宿主收紧了这条能力，那时用 `/tree` 或 `/new` 手动回到空分支即可。
 
 ## 与 `/tree`、`/undo`(上游) 的关系
 
