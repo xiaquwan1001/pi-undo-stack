@@ -143,6 +143,9 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  // 快捷键注册失败不能写 stderr（TUI 不接管 console，会盖到输入区）；留到 session_start
+  // 用 ctx.ui.notify 说一次，/undo 本身仍可用。
+  let shortcutError: string | undefined;
   try {
     pi.registerShortcut(SHORTCUT as never, {
       description: "Undo last prompt to editor (stack, delegates to /undo)",
@@ -153,9 +156,7 @@ export default function (pi: ExtensionAPI) {
       },
     });
   } catch (e) {
-    try {
-      console.warn(`[pi-undo] shortcut ${SHORTCUT} failed: ${errText(e)}`);
-    } catch {}
+    shortcutError = errText(e);
   }
 
   // 新一轮开始：编辑器内容已提交，不再归撤销所有
@@ -165,6 +166,12 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", async (_e, ctx) => {
     filledByUndo.delete(sidOf(ctx as unknown as ExtensionCommandContext));
+    if (shortcutError) {
+      try {
+        ctx.ui.notify(`pi-undo：快捷键 ${SHORTCUT} 注册失败（${shortcutError}）；/undo 仍可用。`, "warning");
+      } catch {}
+      shortcutError = undefined;
+    }
   });
 
   pi.on("session_shutdown", async (_e, ctx) => {

@@ -177,3 +177,31 @@ test("快捷键委托 /undo（不直接跑 doUndo）", async () => {
 	assert.equal(typeof env.shortcuts["alt+u"].handler, "function");
 	assert.equal(env.commands.undo.handler.length, 2);
 });
+
+test("快捷键注册失败：不在 stderr 喊，session_start 用 ui.notify 说一次", async () => {
+	const { default: undoExtension } = await import("../extensions/undo.ts");
+	const events = {};
+	const notes = [];
+	const pi = {
+		registerCommand: () => {},
+		registerShortcut: () => {
+			throw new Error("alt+u is taken");
+		},
+		on: (name, fn) => {
+			(events[name] ??= []).push(fn);
+		},
+		appendEntry: () => {},
+		sendUserMessage: () => {},
+	};
+	undoExtension(pi);
+	const ctx = {
+		sessionManager: { getSessionId: () => "sid" },
+		ui: { notify: (message, level) => notes.push({ message, level }) },
+	};
+	for (const fn of events.session_start ?? []) await fn({}, ctx);
+	assert.equal(notes.length, 1, "注册失败要在 session_start 提示一次");
+	assert.match(notes[0].message, /alt\+u/);
+	assert.equal(notes[0].level, "warning");
+	for (const fn of events.session_start ?? []) await fn({}, ctx);
+	assert.equal(notes.length, 1, "同一次失败只提示一次，不刷屏");
+});

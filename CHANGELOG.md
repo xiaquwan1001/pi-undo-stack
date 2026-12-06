@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- 快捷键注册失败不再 `console.warn`（TUI 不接管 stderr，会把警告盖到 Working 行/输入区）；改为在
+  `session_start` 用 `ctx.ui.notify` 提示一次（`/undo` 本身仍可用）。新增一条用例断言只提示一次。
+- 新增 `.github/workflows/ci.yml`（`npm test` + `npm run check`）。
+
 ## 0.1.2 — 2026-12-05
 
 - **改名**：npm 包与 GitHub 仓从 `pi-undo` 改为 **`pi-undo-stack`**。
